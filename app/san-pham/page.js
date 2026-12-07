@@ -6,10 +6,12 @@ import { useSearchParams } from "next/navigation";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { db, auth } from "../../lib/firebase";
 import { onAuthStateChanged, signOut } from "firebase/auth";
+import useProducts from "../../lib/useProducts";
+import ProductLoadState from "../ProductLoadState";
 import Notification from "../Notification";
 
 function SanPhamContent() {
-  const [products, setProducts] = useState([]);
+  const { products, loading: productsLoading, error: productsError, retry: retryProducts } = useProducts(true);
   const [selectedCategory, setSelectedCategory] = useState("tatca");
   const [selectedPrice, setSelectedPrice] = useState("tatca");
   const [searchTerm, setSearchTerm] = useState("");
@@ -33,26 +35,7 @@ function SanPhamContent() {
     }
   }, [searchParams]);
 
-  useEffect(() => {
-    const fetchProducts = async () => {
-      try {
-        const querySnapshot = await getDocs(collection(db, "products"));
-        const data = querySnapshot.docs
-          .map((doc, index) => ({
-            id: doc.id,
-            ...doc.data(),
-            sortOrder: doc.data().sortOrder ?? index,
-          }))
-          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-        setProducts(data);
 
-      } catch (error) {
-        console.error("Lỗi lấy sản phẩm:", error);
-      }
-    };
-
-    fetchProducts();
-  }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -306,11 +289,11 @@ function SanPhamContent() {
 
         <div className="mb-6 flex items-center justify-between">
           <p className="text-sm text-black/55">
-            Hiển thị{" "}
+            {productsLoading ? "Đang tải sản phẩm…" : productsError ? "Chưa tải được sản phẩm" : <>Hiển thị{" "}
             <span className="font-semibold text-black">
               {filteredProducts.length}
             </span>{" "}
-            sản phẩm
+            sản phẩm</>}
           </p>
 
           <Link href="/" className="text-sm text-black/60 hover:text-black">
@@ -318,7 +301,9 @@ function SanPhamContent() {
           </Link>
         </div>
 
-        {filteredProducts.length === 0 ? (
+        {productsLoading || productsError ? (
+          <ProductLoadState loading={productsLoading} error={productsError} onRetry={retryProducts} />
+        ) : filteredProducts.length === 0 ? (
           <div className="rounded-[24px] border border-black/10 bg-white p-12 text-center">
             <p className="text-lg font-medium">Không tìm thấy sản phẩm phù hợp</p>
             <p className="mt-2 text-sm text-black/55">
@@ -408,7 +393,7 @@ function SanPhamContent() {
 }
 export default function SanPhamPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#f7f3ee]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-[#f7f3ee] p-6"><ProductLoadState loading /></div>}>
       <SanPhamContent />
     </Suspense>
   );

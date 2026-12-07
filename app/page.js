@@ -5,32 +5,20 @@ import Link from "next/link";
 import { auth, db } from "../lib/firebase";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { collection, getDocs, query, where } from "firebase/firestore";
+import useProducts from "../lib/useProducts";
+import ProductLoadState from "./ProductLoadState";
 import Notification from "./Notification";
+import StoreFooter from "./StoreFooter";
 
 export default function Home() {
-  const [products, setProducts] = useState([]);
+  const { products, loading: productsLoading, error: productsError, retry: retryProducts } = useProducts();
   const [selectedCategory, setSelectedCategory] = useState("tatca");
   const [user, setUser] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showNotification, setShowNotification] = useState(false);
 
-  useEffect(() => {
-    const fetchProducts = async () => {
-      try {
-        const querySnapshot = await getDocs(collection(db, "products"));
-        const data = querySnapshot.docs.map((doc) => ({
-          id: doc.id,
-          ...doc.data(),
-        }));
-        setProducts(data);
-      } catch (error) {
-        console.error("Lỗi lấy sản phẩm:", error);
-      }
-    };
 
-    fetchProducts();
-  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
@@ -304,7 +292,9 @@ export default function Home() {
           </h2>
         </div>
 
-        {featuredProducts.length === 0 ? (
+        {productsLoading || productsError ? (
+          <ProductLoadState loading={productsLoading} error={productsError} onRetry={retryProducts} />
+        ) : featuredProducts.length === 0 ? (
           <div className="rounded-[20px] bg-white p-10 text-center text-black/60">
             Chưa có sản phẩm trong danh mục này.
           </div>
@@ -410,22 +400,7 @@ export default function Home() {
         </div>
       </section>
 
-      <footer id="lien-he" className="mt-8 border-t border-black/5">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h3 className="text-xl font-semibold">Hisu Store</h3>
-            <p className="mt-2 text-sm text-black/55">
-              Web bán nội thất, đèn decor và sản phẩm hot trend.
-            </p>
-          </div>
-
-          <div className="text-sm leading-7 text-black/55">
-            © 2026 Hisu Store
-            <br />
-            Phong cách - Phong cách - Phong cách - mck
-          </div>
-        </div>
-      </footer>
+      <StoreFooter />
       <Notification 
         show={showNotification} 
         onClose={() => setShowNotification(false)} 
