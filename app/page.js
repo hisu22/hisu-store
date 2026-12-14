@@ -270,7 +270,7 @@ export default function Home() {
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent" />
                 <div className="absolute bottom-0 p-4 text-white">
-                  <p className="text-xs uppercase tracking-[0.2em] text-white/75">
+                  <p className="text-xs uppercase tracking-[0.2em] text-red/75">
                     Hisu Store
                   </p>
                   <h3 className="mt-2 text-xl font-semibold">{cat.name}</h3>
