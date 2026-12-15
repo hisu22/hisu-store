@@ -311,7 +311,7 @@ export default function Home() {
                     <img
                       src={item.image}
                       alt={item.name}
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      className="group block overflow-hidden rounded-[18px] bg-white shadow-sm transition duration-300 hover:shadow-[0_8px_24px_rbga(239,68,68,0.45)]"
                     />
                   </div>
 
