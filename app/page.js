@@ -270,7 +270,7 @@ export default function Home() {
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent" />
                 <div className="absolute bottom-0 p-4 text-white">
-                  <p className="text-xs uppercase tracking-[0.2em] text-red/75">
+                  <p className="text-xs uppercase tracking-[0.2em] text-white/75">
                     Hisu Store
                   </p>
                   <h3 className="mt-2 text-xl font-semibold">{cat.name}</h3>
@@ -305,7 +305,7 @@ export default function Home() {
                 <Link
                   key={item.id}
                   href={`/san-pham/${item.id}`}
-                  className="group block overflow-hidden rounded-[18px] bg-white shadow-sm transition hover:shadow-md"
+                  className="group block overflow-hidden rounded-[18px] bg-white shadow-sm transition duration-300 hover:shadow-[0_8px_24px_rbga(239,68,68,0.45)]"
                 >
                   <div className="relative aspect-[8/5] overflow-hidden">
                     <img
