@@ -305,13 +305,13 @@ export default function Home() {
                 <Link
                   key={item.id}
                   href={`/san-pham/${item.id}`}
-                  className="group block overflow-hidden rounded-[18px] bg-white shadow-sm transition duration-300 hover:shadow-[0_8px_24px_rbga(239,68,68,0.45)]"
+                  className="group block overflow-hidden rounded-[18px] bg-white shadow-sm transition duration-300 hover:shadow-x1 hover:shadow-red-500/60"
                 >
                   <div className="relative aspect-[8/5] overflow-hidden">
                     <img
                       src={item.image}
                       alt={item.name}
-                      className="group block overflow-hidden rounded-[18px] bg-white shadow-sm transition duration-300 hover:shadow-[0_8px_24px_rbga(239,68,68,0.45)]"
+                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                     />
                   </div>
 
