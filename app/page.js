@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { auth, db } from "../lib/firebase";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import useProducts from "../lib/useProducts";
+import { addProductToCart } from "../lib/cart";
 import ProductLoadState from "./ProductLoadState";
 import Notification from "./Notification";
 import StoreFooter from "./StoreFooter";
@@ -232,11 +234,14 @@ export default function Home() {
           </div>
 
           {/* Cột phải */}
-          <div className="aspect-[1.25] overflow-hidden rounded-[32px]">
-            <img
+          <div className="relative aspect-[1.25] overflow-hidden rounded-[32px]">
+            <Image
               src="https://i.pinimg.com/1200x/8d/3e/25/8d3e252fd87cef9dc66a62410265adf7.jpg"
               alt="Không gian nội thất"
-              className="h-full w-full object-cover"
+              fill
+              preload
+              sizes="(min-width: 1024px) 50vw, 100vw"
+              className="object-cover"
             />
           </div>
         </div>
@@ -263,10 +268,12 @@ export default function Home() {
               className="group rounded-[20px] border border-black/20 p-[2px] bg-white text-left transition hover:-translate-y-1 hover:shadow-md"
             >
               <div className="relative h-60 overflow-hidden rounded-[18px]">
-                <img
+                <Image
                   src={cat.image}
                   alt={cat.name}
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                  fill
+                  sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+                  className="object-cover transition duration-500 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent" />
                 <div className="absolute bottom-0 p-4 text-white">
@@ -302,16 +309,17 @@ export default function Home() {
           <>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {featuredProducts.map((item) => (
-                <Link
+                <article
                   key={item.id}
-                  href={`/san-pham/${item.id}`}
-                  className="group block overflow-hidden rounded-[18px] bg-white shadow-sm transition duration-300 hover:shadow-x1 hover:shadow-red-500/60"
+                  className="group relative block overflow-hidden rounded-[18px] bg-white shadow-sm transition duration-300 hover:shadow-x1 hover:shadow-red-500/60"
                 >
                   <div className="relative aspect-[8/5] overflow-hidden">
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                    <Image
+                      src={item.image || "/hisu-logo.png"}
+                      alt={item.name || ""}
+                      fill
+                      unoptimized
+                      className="object-cover transition duration-500 group-hover:scale-105"
                     />
                   </div>
 
@@ -325,7 +333,9 @@ export default function Home() {
                     </p>
 
                     <h3 className="mt-2 text-lg font-semibold leading-snug">
-                      {item.name}
+                      <Link href={`/san-pham/${item.id}`} className="after:absolute after:inset-0">
+                        {item.name}
+                      </Link>
                     </h3>
 
                     <p className="mt-2 line-clamp-2 text-sm leading-6 text-black/55">
@@ -336,39 +346,23 @@ export default function Home() {
                       <p className="text-lg font-semibold">{vnd(item.price)}</p>
 
                       <button
-                        onClick={(e) => {
-                          e.preventDefault();
-
-                          const cartKey = auth.currentUser
-                            ? `cart_${auth.currentUser.uid}`
-                            : "cart_guest";
-
-                          let cart = JSON.parse(localStorage.getItem(cartKey) || "[]");
-
-                          const exist = cart.find((p) => p.id === item.id);
-
-                          if (exist) {
-                            exist.quantity += 1;
-                          } else {
-                            cart.push({
-                              id: item.id,
-                              name: item.name,
-                              price: item.price,
-                              image: item.image,
-                              quantity: 1,
-                            });
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await addProductToCart(item);
+                            setShowNotification(true);
+                          } catch (error) {
+                            console.error("Lỗi thêm vào giỏ hàng:", error);
+                            alert("Không thể thêm sản phẩm vào giỏ hàng. Bạn thử lại nhé.");
                           }
-
-                          localStorage.setItem(cartKey, JSON.stringify(cart));
-                          setShowNotification(true);
                         }}
-                        className="rounded-full bg-black px-4 py-2 text-sm font-medium text-white"
+                        className="relative z-10 rounded-full bg-black px-4 py-2 text-sm font-medium text-white"
                       >
                         Thêm vào giỏ hàng
                       </button>
                     </div>
                   </div>
-                </Link>
+                </article>
               ))}
             </div>
 

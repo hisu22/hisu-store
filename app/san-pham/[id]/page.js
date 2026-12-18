@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { db, auth } from "../../../lib/firebase";
 import { doc, getDoc, collection, getDocs, query, where } from "firebase/firestore";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import Notification from "../../Notification";
+import { addProductToCart } from "../../../lib/cart";
 
 export default function ProductDetail() {
   const params = useParams();
@@ -88,9 +90,9 @@ export default function ProductDetail() {
           </Link>
 
           <nav className="hidden items-center gap-8 text-sm md:flex">
-            <a href="/#bo-suu-tap" className="hover:opacity-70">
+            <Link href="/#bo-suu-tap" className="hover:opacity-70">
               Bộ sưu tập
-            </a>
+            </Link>
             <Link href="/san-pham" className="hover:opacity-70">
               Sản phẩm
             </Link>
@@ -172,11 +174,13 @@ export default function ProductDetail() {
         </Link>
 
         <div className="grid grid-cols-1 gap-8 rounded-3xl bg-white p-6 shadow md:grid-cols-2">
-          <div>
-            <img
-              src={product.image}
-              alt={product.name}
-              className="h-[500px] w-full rounded-2xl object-cover"
+          <div className="relative h-[500px]">
+            <Image
+              src={product.image || "/hisu-logo.png"}
+              alt={product.name || ""}
+              fill
+              unoptimized
+              className="rounded-2xl object-cover"
             />
           </div>
 
@@ -200,29 +204,15 @@ export default function ProductDetail() {
             </p>
 
             <button
-              onClick={() => {
-                const cartKey = auth.currentUser
-                  ? `cart_${auth.currentUser.uid}`
-                  : "cart_guest";
-
-                let cart = JSON.parse(localStorage.getItem(cartKey) || "[]");
-
-                const exist = cart.find((item) => item.id === product.id);
-
-                if (exist) {
-                  exist.quantity += 1;
-                } else {
-                  cart.push({
-                    id: product.id,
-                    name: product.name,
-                    price: product.price,
-                    image: product.image,
-                    quantity: 1,
-                  });
+              type="button"
+              onClick={async () => {
+                try {
+                  await addProductToCart(product);
+                  setShowNotification(true);
+                } catch (error) {
+                  console.error("Lỗi thêm vào giỏ hàng:", error);
+                  alert("Không thể thêm sản phẩm vào giỏ hàng. Bạn thử lại nhé.");
                 }
-
-                localStorage.setItem(cartKey, JSON.stringify(cart));
-                setShowNotification(true);
               }}
               className="mt-8 w-fit rounded-xl bg-black px-6 py-3 text-white"
             >

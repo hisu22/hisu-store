@@ -15,6 +15,7 @@ import {
   where,
 } from "firebase/firestore";
 import Notification from "../Notification";
+import { mergeGuestCart } from "../../lib/cart";
 
 export default function DangNhapPage() {
   const [username, setUsername] = useState("");
@@ -55,6 +56,13 @@ export default function DangNhapPage() {
         await signOut(auth);
         alert("Tài khoản chưa xác minh email. Vui lòng kiểm tra hộp thư ( thư rác).");
         return;
+      }
+
+      try {
+        mergeGuestCart(result.user);
+      } catch (error) {
+        console.error("Lỗi chuyển giỏ hàng sau khi đăng nhập:", error);
+        alert("Bạn đã đăng nhập nhưng chưa thể chuyển giỏ hàng khách vào tài khoản.");
       }
 
       if (userData.role === "admin") {

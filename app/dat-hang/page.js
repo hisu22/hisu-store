@@ -2,31 +2,30 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { auth, db } from "../../lib/firebase";
+import { getCartKey, readCart, writeCart } from "../../lib/cart";
+import { onAuthStateChanged } from "firebase/auth";
 import { addDoc, collection } from "firebase/firestore";
 
 export default function DatHangPage() {
-  const [cart, setCart] = useState([]);
+  const [checkout, setCheckout] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
   const [receiverName, setReceiverName] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("tien-mat");
-  const [transferCode, setTransferCode] = useState("");
-
-  const cartKey = auth.currentUser
-    ? `cart_${auth.currentUser.uid}`
-    : "cart_guest";
+  const cart = checkout?.items ?? [];
+  const transferCode = checkout?.transferCode ?? "";
 
   useEffect(() => {
-    const user = auth.currentUser;
-    const key = user ? `cart_${user.uid}` : "cart_guest";
+    const code = "DH-" + Date.now();
 
-    const data = JSON.parse(localStorage.getItem(key) || "[]");
-    const selectedItems = data.filter((item) => item.selected);
-    setCart(selectedItems);
-
-    const code = `DH-${Date.now()}`;
-    setTransferCode(code);
+    return onAuthStateChanged(auth, (user) => {
+      const key = getCartKey(user);
+      const items = readCart(key).filter((item) => item.selected);
+      setCheckout({ key, items, transferCode: code });
+    });
   }, []);
 
   const vnd = (price) => Number(price).toLocaleString("vi-VN") + "đ";
@@ -41,45 +40,48 @@ export default function DatHangPage() {
   )}&accountName=${encodeURIComponent("VU GIA HIEU")}`;
 
   const handleOrder = async () => {
+    if (!checkout || submitting) return;
+
+    const user = auth.currentUser;
+    if (!user) {
+      alert("Bạn cần đăng nhập trước khi đặt hàng");
+      window.location.assign("/dang-nhap");
+      return;
+    }
+
+    const cartKey = getCartKey(user);
+    if (cartKey !== checkout.key || cart.length === 0) {
+      alert("Không có sản phẩm nào được chọn");
+      return;
+    }
+
+    if (!receiverName.trim()) {
+      alert("Vui lòng nhập tên người nhận");
+      return;
+    }
+
+    if (!phone.trim()) {
+      alert("Vui lòng nhập số điện thoại");
+      return;
+    }
+
+    if (!/^[0-9]{9,11}$/.test(phone.trim())) {
+      alert("Số điện thoại không hợp lệ");
+      return;
+    }
+
+    if (!address.trim()) {
+      alert("Vui lòng nhập địa chỉ nhận hàng");
+      return;
+    }
+
+    if (address.trim().length < 10) {
+      alert("Địa chỉ quá ngắn");
+      return;
+    }
+
+    setSubmitting(true);
     try {
-      const user = auth.currentUser;
-
-      if (!user) {
-        alert("Bạn cần đăng nhập trước khi đặt hàng");
-        window.location.href = "/dang-nhap";
-        return;
-      }
-
-      if (cart.length === 0) {
-        alert("Không có sản phẩm nào được chọn");
-        return;
-      }
-
-      if (!receiverName.trim()) {
-        alert("Vui lòng nhập tên người nhận");
-        return;
-      }
-
-      if (!phone.trim()) {
-        alert("Vui lòng nhập số điện thoại");
-        return;
-      }
-
-      if (!/^[0-9]{9,11}$/.test(phone.trim())) {
-        alert("Số điện thoại không hợp lệ");
-        return;
-      }
-
-      if (!address.trim()) {
-        alert("Vui lòng nhập địa chỉ nhận hàng");
-        return;
-      }
-
-      if (address.trim().length < 10) {
-        alert("Địa chỉ quá ngắn");
-        return;
-      }
-
       await addDoc(collection(db, "orders"), {
         uid: user.uid,
         email: user.email,
@@ -96,17 +98,28 @@ export default function DatHangPage() {
         status: "cho-xac-nhan",
         createdAt: new Date().toISOString(),
       });
-
-      const oldCart = JSON.parse(localStorage.getItem(cartKey) || "[]");
-      const remainingCart = oldCart.filter((item) => !item.selected);
-      localStorage.setItem(cartKey, JSON.stringify(remainingCart));
-
-      alert("Đặt hàng thành công");
-      window.location.href = "/don-hang";
     } catch (error) {
+      console.error("Lỗi đặt hàng:", error);
       alert("Đặt hàng thất bại");
-      console.log(error);
+      setSubmitting(false);
+      return;
     }
+
+    try {
+      const purchasedQuantities = new Map(cart.map((item) => [item.id, item.quantity]));
+      const remainingCart = readCart(cartKey)
+        .map((item) => ({
+          ...item,
+          quantity: item.quantity - (purchasedQuantities.get(item.id) ?? 0),
+        }))
+        .filter((item) => item.quantity > 0);
+      writeCart(cartKey, remainingCart);
+      alert("Đặt hàng thành công");
+    } catch (error) {
+      console.error("Lỗi cập nhật giỏ hàng sau khi đặt hàng:", error);
+      alert("Đặt hàng thành công. Giỏ hàng chưa cập nhật được.");
+    }
+    window.location.assign("/don-hang");
   };
 
   return (
@@ -130,7 +143,11 @@ export default function DatHangPage() {
           </Link>
         </div>
 
-        {cart.length === 0 ? (
+        {!checkout ? (
+          <div className="rounded-[28px] border border-black/5 bg-white p-10 text-center shadow-sm">
+            Đang tải sản phẩm đã chọn…
+          </div>
+        ) : cart.length === 0 ? (
           <div className="rounded-[28px] border border-black/5 bg-white p-10 text-center shadow-sm">
             <p className="text-lg font-medium">
               Không có sản phẩm nào được chọn để đặt hàng
@@ -162,9 +179,12 @@ export default function DatHangPage() {
                     key={item.id}
                     className="flex gap-4 rounded-2xl border border-black/5 bg-[#fcfbf8] p-4"
                   >
-                    <img
-                      src={item.image}
-                      alt={item.name}
+                    <Image
+                      src={item.image || "/hisu-logo.png"}
+                      alt={item.name || ""}
+                      width={96}
+                      height={96}
+                      unoptimized
                       className="h-24 w-24 rounded-2xl object-cover"
                     />
 
@@ -267,9 +287,12 @@ export default function DatHangPage() {
                     </h3>
 
                     <div className="mt-4 flex flex-col items-center gap-4">
-                      <img
+                      <Image
                         src={qrUrl}
                         alt="QR chuyển khoản"
+                        width={256}
+                        height={256}
+                        unoptimized
                         className="h-64 w-64 rounded-2xl border border-black/10 bg-white p-2 object-contain"
                       />
 
@@ -299,9 +322,10 @@ export default function DatHangPage() {
 
                 <button
                   onClick={handleOrder}
+                  disabled={submitting}
                   className="w-full rounded-2xl bg-black px-6 py-3.5 text-white transition hover:opacity-90 active:translate-y-[1px] active:scale-[0.98]"
                 >
-                  Xác nhận đặt hàng
+                  {submitting ? "Đang đặt hàng…" : "Xác nhận đặt hàng"}
                 </button>
               </div>
             </div>

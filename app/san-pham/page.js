@@ -2,17 +2,18 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { db, auth } from "../../lib/firebase";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import useProducts from "../../lib/useProducts";
+import { addProductToCart } from "../../lib/cart";
 import ProductLoadState from "../ProductLoadState";
 import Notification from "../Notification";
 
 function SanPhamContent() {
   const { products, loading: productsLoading, error: productsError, retry: retryProducts } = useProducts(true);
-  const [selectedCategory, setSelectedCategory] = useState("tatca");
   const [selectedPrice, setSelectedPrice] = useState("tatca");
   const [searchTerm, setSearchTerm] = useState("");
   const [user, setUser] = useState(null);
@@ -21,21 +22,6 @@ function SanPhamContent() {
   const [showNotification, setShowNotification] = useState(false);
 
   const searchParams = useSearchParams();
-
-  useEffect(() => {
-    const categoryFromUrl = searchParams.get("category");
-
-    if (
-      categoryFromUrl &&
-      ["tatca", "den", "trangtri", "ao"].includes(categoryFromUrl)
-    ) {
-      setSelectedCategory(categoryFromUrl);
-    } else {
-      setSelectedCategory("tatca");
-    }
-  }, [searchParams]);
-
-
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -77,6 +63,21 @@ function SanPhamContent() {
     { id: "ao", name: "Thời trang" },
   ];
 
+  const categoryFromUrl = searchParams.get("category");
+  const selectedCategory = categories.some((category) => category.id === categoryFromUrl)
+    ? categoryFromUrl
+    : "tatca";
+
+  const selectCategory = (category) => {
+    const url = new URL(window.location.href);
+    if (category === "tatca") {
+      url.searchParams.delete("category");
+    } else {
+      url.searchParams.set("category", category);
+    }
+    window.history.replaceState(null, "", url);
+  };
+
   const filteredProducts = useMemo(() => {
     let result = [...products];
 
@@ -115,9 +116,9 @@ function SanPhamContent() {
           </Link>
 
           <nav className="hidden items-center gap-8 text-sm md:flex">
-            <a href="/#bo-suu-tap" className="hover:opacity-70">
+            <Link href="/#bo-suu-tap" className="hover:opacity-70">
               Bộ sưu tập
-            </a>
+            </Link>
             <Link href="/san-pham" className="hover:opacity-70">
               Sản phẩm
             </Link>
@@ -231,7 +232,7 @@ function SanPhamContent() {
               </label>
               <select
                 value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
+                onChange={(e) => selectCategory(e.target.value)}
                 className="w-full rounded-full border border-black/10 bg-[#f8f6f2] px-4 py-3 text-sm outline-none transition focus:border-black/30"
               >
                 {categories.map((cat) => (
@@ -263,7 +264,7 @@ function SanPhamContent() {
             {categories.map((cat) => (
               <button
                 key={cat.id}
-                onClick={() => setSelectedCategory(cat.id)}
+                onClick={() => selectCategory(cat.id)}
                 className={`rounded-full px-4 py-2 text-sm transition ${
                   selectedCategory === cat.id
                     ? "bg-black text-white"
@@ -276,7 +277,7 @@ function SanPhamContent() {
 
             <button
               onClick={() => {
-                setSelectedCategory("tatca");
+                selectCategory("tatca");
                 setSelectedPrice("tatca");
                 setSearchTerm("");
               }}
@@ -313,16 +314,17 @@ function SanPhamContent() {
         ) : (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-5">
             {filteredProducts.map((item) => (
-              <Link
+              <article
                 key={item.id}
-                href={`/san-pham/${item.id}`}
-                className="group block overflow-hidden rounded-[18px] border border-black/8 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-md"
+                className="group relative block overflow-hidden rounded-[18px] border border-black/8 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-md"
               >
                 <div className="relative aspect-[4/3] overflow-hidden">
-                  <img
-                    src={item.image}
-                    alt={item.name}
-                    className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                  <Image
+                    src={item.image || "/hisu-logo.png"}
+                    alt={item.name || ""}
+                    fill
+                    unoptimized
+                    className="object-cover transition duration-500 group-hover:scale-105"
                   />
                 </div>
 
@@ -336,7 +338,9 @@ function SanPhamContent() {
                   </p>
 
                   <h3 className="mt-2 line-clamp-2 text-base font-semibold leading-snug">
-                    {item.name}
+                    <Link href={`/san-pham/${item.id}`} className="after:absolute after:inset-0">
+                      {item.name}
+                    </Link>
                   </h3>
 
                   <p className="mt-2 line-clamp-2 text-sm leading-5 text-black/55">
@@ -347,39 +351,23 @@ function SanPhamContent() {
                     <p className="text-base font-semibold">{vnd(item.price)}</p>
 
                     <button
-                      onClick={(e) => {
-                        e.preventDefault(); // chặn click lan ra card
-
-                        const cartKey = auth.currentUser
-                          ? `cart_${auth.currentUser.uid}`
-                          : "cart_guest";
-
-                        let cart = JSON.parse(localStorage.getItem(cartKey) || "[]");
-
-                        const exist = cart.find((p) => p.id === item.id);
-
-                        if (exist) {
-                          exist.quantity += 1;
-                        } else {
-                          cart.push({
-                            id: item.id,
-                            name: item.name,
-                            price: item.price,
-                            image: item.image,
-                            quantity: 1,
-                          });
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await addProductToCart(item);
+                          setShowNotification(true);
+                        } catch (error) {
+                          console.error("Lỗi thêm vào giỏ hàng:", error);
+                          alert("Không thể thêm sản phẩm vào giỏ hàng. Bạn thử lại nhé.");
                         }
-
-                        localStorage.setItem(cartKey, JSON.stringify(cart));
-                        setShowNotification(true);
                       }}
-                      className="rounded-full bg-black px-3 py-1.5 text-xs font-medium text-white"
+                      className="relative z-10 rounded-full bg-black px-3 py-1.5 text-xs font-medium text-white"
                     >
                       Thêm vào giỏ hàng
                     </button>
                   </div>
                 </div>
-              </Link>
+              </article>
             ))}
           </div>
         )}

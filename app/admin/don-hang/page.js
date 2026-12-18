@@ -4,6 +4,14 @@ import { useEffect, useState } from "react";
 import { db } from "../../../lib/firebase";
 import { collection, getDocs, updateDoc, doc } from "firebase/firestore";
 
+async function loadOrders() {
+  const snapshot = await getDocs(collection(db, "orders"));
+  return snapshot.docs.map((order) => ({
+    id: order.id,
+    ...order.data(),
+  }));
+}
+
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState([]);
   const [search, setSearch] = useState("");
@@ -11,25 +19,26 @@ export default function AdminOrdersPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [selectedOrder, setSelectedOrder] = useState(null);
 
-  const fetchOrders = async () => {
-    const querySnapshot = await getDocs(collection(db, "orders"));
-    const data = querySnapshot.docs.map((docItem) => ({
-      id: docItem.id,
-      ...docItem.data(),
-    }));
-    setOrders(data);
-  };
-
   useEffect(() => {
-    fetchOrders();
+    let active = true;
+
+    loadOrders()
+      .then((orders) => {
+        if (active) setOrders(orders);
+      })
+      .catch((error) => console.error("Lỗi tải đơn hàng:", error));
+
+    return () => { active = false; };
   }, []);
 
   const handleUpdateOrderStatus = async (id, status) => {
     await updateDoc(doc(db, "orders", id), { status });
-    fetchOrders();
+    setSelectedOrder((order) => order?.id === id ? { ...order, status } : order);
 
-    if (selectedOrder && selectedOrder.id === id) {
-      setSelectedOrder((prev) => (prev ? { ...prev, status } : null));
+    try {
+      setOrders(await loadOrders());
+    } catch (error) {
+      console.error("Lỗi tải đơn hàng:", error);
     }
   };
 

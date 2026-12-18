@@ -2,170 +2,76 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { auth, db } from "../../lib/firebase";
-import { addDoc, collection } from "firebase/firestore";
+import Image from "next/image";
+import { auth } from "../../lib/firebase";
+import { getCartKey, readCart, writeCart } from "../../lib/cart";
 import { onAuthStateChanged } from "firebase/auth";
 
 export default function CartPage() {
-  const [cart, setCart] = useState([]);
-  const [address, setAddress] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState("tien-mat");
-  const [phone, setPhone] = useState("");
-  const [receiverName, setReceiverName] = useState("");
+  const [activeCart, setActiveCart] = useState(null);
   const [removingId, setRemovingId] = useState(null);
-
-  const getCartKey = () => {
-    const user = auth.currentUser;
-    return user ? `cart_${user.uid}` : "cart_guest";
-  };
+  const cart = activeCart?.items ?? [];
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      const key = user ? `cart_${user.uid}` : "cart_guest";
-
-      const data = JSON.parse(localStorage.getItem(key) || "[]").map((item) => ({
-        ...item,
-        selected: item.selected ?? true,
-      }));
-
-      setCart(data);
+    return onAuthStateChanged(auth, (user) => {
+      const key = getCartKey(user);
+      setActiveCart({ key, items: readCart(key) });
     });
-
-    return () => unsubscribe();
   }, []);
 
   const vnd = (price) => Number(price).toLocaleString("vi-VN") + "đ";
 
-  const updateCart = (newCart) => {
-    setCart(newCart);
-    localStorage.setItem(getCartKey(), JSON.stringify(newCart));
+  const updateCart = (updateItems) => {
+    const key = activeCart?.key;
+    if (!key || key !== getCartKey(auth.currentUser)) return;
+
+    try {
+      const items = updateItems(readCart(key));
+      writeCart(key, items);
+      setActiveCart({ key, items });
+    } catch (error) {
+      console.error("Lỗi cập nhật giỏ hàng:", error);
+      alert("Không thể cập nhật giỏ hàng. Bạn thử lại nhé.");
+    }
   };
 
   const increaseQuantity = (id) => {
-    const newCart = cart.map((item) =>
+    updateCart((items) => items.map((item) =>
       item.id === id ? { ...item, quantity: item.quantity + 1 } : item
-    );
-    updateCart(newCart);
+    ));
   };
 
   const decreaseQuantity = (id) => {
-    const newCart = cart
-      .map((item) =>
-        item.id === id ? { ...item, quantity: item.quantity - 1 } : item
-      )
-      .filter((item) => item.quantity > 0);
-
-    updateCart(newCart);
+    updateCart((items) => items
+      .map((item) => item.id === id ? { ...item, quantity: item.quantity - 1 } : item)
+      .filter((item) => item.quantity > 0)
+    );
   };
 
   const removeItem = (id) => {
     setRemovingId(id);
-
     setTimeout(() => {
-      const newCart = cart.filter((item) => item.id !== id);
-      updateCart(newCart);
-      setRemovingId(null);
+      updateCart((items) => items.filter((item) => item.id !== id));
+      setRemovingId((currentId) => currentId === id ? null : currentId);
     }, 220);
   };
 
   const toggleSelectItem = (id) => {
-    const newCart = cart.map((item) =>
+    updateCart((items) => items.map((item) =>
       item.id === id ? { ...item, selected: !item.selected } : item
-    );
-    updateCart(newCart);
+    ));
   };
 
   const toggleSelectAll = () => {
-    const allSelected = cart.every((item) => item.selected);
-
-    const newCart = cart.map((item) => ({
-      ...item,
-      selected: !allSelected,
-    }));
-
-    updateCart(newCart);
+    updateCart((items) => {
+      const allSelected = items.every((item) => item.selected);
+      return items.map((item) => ({ ...item, selected: !allSelected }));
+    });
   };
 
   const clearCart = () => {
-    const confirmDelete = window.confirm("Bạn có chắc là muốn xóa tất cả sản phẩm trong giỏ hàng không?");
-
-    if (!confirmDelete) return;
-
-    localStorage.removeItem(getCartKey());
-    setCart([]);
-  };
-
-  const handleOrder = async () => {
-    try {
-      const user = auth.currentUser;
-
-      if (!user) {
-        alert("Bạn cần đăng nhập trước khi đặt hàng");
-        window.location.href = "/dang-nhap";
-        return;
-      }
-
-      if (cart.length === 0) {
-        alert("Giỏ hàng đang trống");
-        return;
-      }
-
-      if (!receiverName.trim()) {
-        alert("Vui lòng nhập tên người nhận");
-        return;
-      }
-
-      if (!phone.trim()) {
-        alert("Vui lòng nhập số điện thoại");
-        return;
-      }
-
-      if (!/^[0-9]{9,11}$/.test(phone.trim())) {
-        alert("Số điện thoại không hợp lệ");
-        return;
-      }
-
-      if (!address.trim()) {
-        alert("Vui lòng nhập địa chỉ nhận hàng");
-        return;
-      }
-
-      if (address.trim().length < 10) {
-        alert("Địa chỉ quá ngắn");
-        return;
-      }
-      const selectedItems = cart.filter((item) => item.selected);
-
-        if (selectedItems.length === 0) {
-          alert("Vui lòng chọn ít nhất 1 sản phẩm để đặt hàng");
-          return;
-        }
-
-      await addDoc(collection(db, "orders"), {
-        uid: user.uid,
-        email: user.email,
-        name: user.displayName || "",
-        receiverName: receiverName,
-        phone: phone,
-        address: address,
-        paymentMethod: paymentMethod,
-        items: selectedItems,
-        total: total,
-        status: "cho-xac-nhan",
-        createdAt: new Date().toISOString(),
-      });
-
-      localStorage.removeItem(cartKey);
-      setCart([]);
-      setReceiverName("");
-      setPhone("");
-      setAddress("");
-      setPaymentMethod("tien-mat");
-
-      alert("Đặt hàng thành công");
-    } catch (error) {
-      alert("Đặt hàng thất bại");
-      console.log(error);
+    if (window.confirm("Bạn có chắc là muốn xóa tất cả sản phẩm trong giỏ hàng không?")) {
+      updateCart(() => []);
     }
   };
 
@@ -192,7 +98,9 @@ export default function CartPage() {
           </div>
         </div>
 
-        {cart.length === 0 ? (
+        {!activeCart ? (
+          <div className="rounded-xl bg-white p-6">Đang tải giỏ hàng…</div>
+        ) : cart.length === 0 ? (
           <div className="rounded-xl bg-white p-6">
             <p>Chưa có sản phẩm trong giỏ hàng</p>
           </div>
@@ -216,9 +124,12 @@ export default function CartPage() {
                     className="h-5 w-5 cursor-pointer rounded border-black/20 accent-black"
                   />
 
-                  <img
-                    src={item.image}
-                    alt={item.name}
+                  <Image
+                    src={item.image || "/hisu-logo.png"}
+                    alt={item.name || ""}
+                    width={96}
+                    height={96}
+                    unoptimized
                     className="h-24 w-24 rounded-xl object-cover"
                   />
 

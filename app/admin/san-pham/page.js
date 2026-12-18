@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import { db } from "../../../lib/firebase";
 import {
   collection,
@@ -11,6 +12,22 @@ import {
   updateDoc,
   writeBatch,
 } from "firebase/firestore";
+
+async function loadProducts() {
+  const snapshot = await getDocs(collection(db, "products"));
+  return snapshot.docs
+    .map((item, index) => {
+      const product = item.data();
+      return {
+        id: item.id,
+        ...product,
+        active: product.active ?? true,
+        featured: product.featured ?? false,
+        sortOrder: product.sortOrder ?? index,
+      };
+    })
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+}
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState([]);
@@ -33,24 +50,25 @@ export default function AdminProductsPage() {
     featured: false,
   });
 
-  const fetchProducts = async () => {
-    const querySnapshot = await getDocs(collection(db, "products"));
-    const data = querySnapshot.docs
-      .map((item, index) => ({
-        id: item.id,
-        ...item.data(),
-        active: item.data().active ?? true,
-        featured: item.data().featured ?? false,
-        sortOrder: item.data().sortOrder ?? index,
-      }))
-      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-
-    setProducts(data);
-  };
-
   useEffect(() => {
-    fetchProducts();
+    let active = true;
+
+    loadProducts()
+      .then((products) => {
+        if (active) setProducts(products);
+      })
+      .catch((error) => console.error("Lỗi tải sản phẩm:", error));
+
+    return () => { active = false; };
   }, []);
+
+  const refreshProducts = async () => {
+    try {
+      setProducts(await loadProducts());
+    } catch (error) {
+      console.error("Lỗi tải sản phẩm:", error);
+    }
+  };
 
   const resetForm = () => {
     setForm({
@@ -88,7 +106,7 @@ export default function AdminProductsPage() {
     }
 
     resetForm();
-    fetchProducts();
+    await refreshProducts();
   };
 
   const handleDelete = async (id) => {
@@ -96,7 +114,7 @@ export default function AdminProductsPage() {
     if (!ok) return;
 
     await deleteDoc(doc(db, "products", id));
-    fetchProducts();
+    await refreshProducts();
   };
 
   const handleEdit = (item) => {
@@ -118,7 +136,7 @@ export default function AdminProductsPage() {
     await updateDoc(doc(db, "products", item.id), {
       active: !(item.active ?? true),
     });
-    fetchProducts();
+    await refreshProducts();
   };
 
   const saveProductOrder = async (updatedProducts) => {
@@ -161,7 +179,7 @@ export default function AdminProductsPage() {
     } catch (error) {
       console.error("Lỗi lưu thứ tự sản phẩm:", error);
       alert("Không lưu được thứ tự sản phẩm");
-      fetchProducts();
+      await refreshProducts();
     }
   };
 
@@ -209,22 +227,15 @@ export default function AdminProductsPage() {
     Math.ceil(filteredProducts.length / ITEMS_PER_PAGE)
   );
 
+  if (currentPage > totalPages) {
+    setCurrentPage(totalPages);
+  }
+
   const paginatedProducts = filteredProducts.slice(
     (currentPage - 1) * ITEMS_PER_PAGE,
     currentPage * ITEMS_PER_PAGE
   );
   const displayedProducts = isSorting ? filteredProducts : paginatedProducts;
-
-  useEffect(() => {
-    setCurrentPage(1);
-    setIsSorting(false);
-  }, [search]);
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
 
   return (
     <div className="space-y-6">
@@ -311,9 +322,12 @@ export default function AdminProductsPage() {
               </div>
 
               {form.image && (
-                <img
+                <Image
                   src={form.image}
-                  alt="Preview"
+                  alt="Xem trước ảnh sản phẩm"
+                  width={64}
+                  height={64}
+                  unoptimized
                   className="mt-3 h-16 w-16 rounded-xl border border-black/10 object-cover"
                 />
               )}
@@ -403,7 +417,11 @@ export default function AdminProductsPage() {
               type="text"
               placeholder="Tìm kiếm sản phẩm..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCurrentPage(1);
+                setIsSorting(false);
+              }}
               className="w-full rounded-xl border border-black/10 bg-[#f8f6f2] px-4 py-2 outline-none transition focus:border-black md:w-72"
             />
           </div>
@@ -448,9 +466,12 @@ export default function AdminProductsPage() {
                 </div>
 
                 <div className="md:col-span-1">
-                  <img
-                    src={item.image}
-                    alt={item.name}
+                  <Image
+                    src={item.image || "/hisu-logo.png"}
+                    alt={item.name || ""}
+                    width={64}
+                    height={64}
+                    unoptimized
                     className="h-16 w-16 rounded-xl object-cover"
                   />
                 </div>
